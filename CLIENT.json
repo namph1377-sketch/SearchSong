@@ -1,0 +1,8 @@
+{
+    "GENIUS_API_KEY": "7GWwTv6hmlBM2cCu7b0RKgyI_L0c4G_TPn4Qv-L2FcoEPLXVqPWqoIRTBMj17Cwa",
+    "GEMINI_API_KEY": "AIzaSyAnychjGvEJ3oLdB9-mv7mSEBpSMwAG1gs",
+    "SPOTIFY_CLIENT_ID": "15ea3c2ef9f746a99d5a6ba52717103a",
+    "SPOTIFY_CLIENT_SECRET": "000c9c07c1714b1291801da23e93dd5c",
+    "GENRES_ALLOWED": ["bolero", "classical", "dân gian đương đại", "EDM", "Indie", "nhạc cách mạng", "Nhạc không lời", "Pop", "Pop, Ballad","R&B", "Rap", "Rock"],
+    "PURPOSE_LIST": ["Ngủ", "Nhạc cho những hoạt động thể thao mạnh", "Tập trung", "Học bài", "Cho mẹ mang thai", "Đám cưới", "Lễ hội: Tết", "Nhạc nền phim", "Nhạc nền game", "Tiệc tùng, quẩy", "Concert", "Thiền, yoga", "Cho những ngày mưa", "Thất tình", "Cổ động, truyền động lực", "Thúc đẩy tinh thần yêu nước", "Chill", "Chữa lành"]
+}
