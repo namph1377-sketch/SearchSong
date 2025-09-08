@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 import re
 
-from finalsearchsong import (
+from searchsong import (
     _ensure_initialized,
     search_by_description,
     search_by_story,
@@ -113,11 +113,79 @@ if not st.session_state.initialized:
     if not ok:
         st.error(f"Không thể khởi tạo hệ thống: {err}. Vui lòng đảm bảo có file songs.json trong thư mục ứng dụng.")
 
-def normalize_query(s: str) -> str:
+# ------------------------------
+# Query utils
+# ------------------------------
+def normalize_query(s: str) -> str: # Bỏ ký tự vô hình, gom khoảng trắng.
     s = (s or "")
     s = s.replace("\u200b", "").replace("\ufeff", "")
     s = re.sub(r"\s+", " ", s)
     return s.strip()
+
+def is_valid_query(s: str) -> bool:
+    s = normalize_query(s)
+    # Hợp lệ nếu có ít nhất 1 chữ hoặc số Unicode
+    return any(ch.isalnum() for ch in s)
+
+def sanitize_for_search(s: str) -> str:
+    s = normalize_query(s)
+    s = re.sub(r"[^\w\s]", " ", s, flags=re.UNICODE)  # biến input nhiễu thành chuỗi sạch
+    s = re.sub(r"\s+", " ", s).strip()
+    return s
+
+# Heuristic nghiêm ngặt hơn: lọc các truy vấn “vô nghĩa”
+VI_EN_COMMON = {
+    # VI phổ biến
+    "nhac", "nhạc", "bai", "bài", "ca", "sĩ", "ca sĩ", "nhacsi", "nhạc sĩ",
+    "tinh", "tình", "yeu", "yêu", "buon", "buồn", "vui", "co", "cô", "don", "đơn",
+    "co don", "cô đơn", "that", "thất", "vong", "vọng", "nho", "nhớ", "thuong", "thương",
+    "chia", "tay", "chia tay", "phuong", "phương", "mua", "mưa", "dem", "đêm",
+    "ballad", "rap", "rock", "remix", "cover", "chill", "lofi",
+    "hoc", "học", "tap", "tập", "trung", "tập trung", "lam", "làm", "viec", "việc",
+    "nhac tre", "nhạc trẻ", "bolero", "ost",
+    # EN/acronym/genre hay gặp
+    "music", "song", "songs", "love", "sad", "happy", "focus", "study", "sleep", "rain",
+    "kpop", "vpop", "usuk", "edm", "dj", "mv", "hiphop", "hip hop", "bts", "exo", "snsd"
+}
+
+VI_VOWELS = set(list(
+    "aeiouyAEIOUY"
+    "ăâđêôơư"
+    "áàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệ"
+    "íìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ"
+))
+
+def has_vowel(token: str) -> bool:
+    return any(ch in VI_VOWELS for ch in token)
+
+def meaningful_token(t: str) -> bool:
+    if len(t) < 2:
+        return False
+    if t in VI_EN_COMMON:
+        return True
+    if has_vowel(t):
+        return True
+    if t.isdigit() and len(t) >= 2:
+        return True
+    return False
+
+def is_semantic_query(s: str) -> bool:
+    """
+    True nếu:
+      - Có >= 2 token có nghĩa,
+      - Tỷ lệ token có nghĩa >= 50% trên tổng token dài >= 2,
+      - Có ít nhất 1 token có nghĩa dài >= 3.
+    """
+    if not s:
+        return False
+    tokens = [t for t in re.split(r"\s+", s.lower()) if t]
+    long_tokens = [t for t in tokens if len(t) >= 2]
+    if not long_tokens:
+        return False
+    m = [t for t in long_tokens if meaningful_token(t)]
+    if len(m) >= 2 and len(m) >= len(long_tokens) * 0.5 and any(len(t) >= 3 for t in m):
+        return True
+    return False
 
 # ------------------------------
 # Sidebar: Ảnh trang trí
@@ -244,27 +312,44 @@ def render_result_cards(df: pd.DataFrame, focus_field: str):
                 st.markdown(f"**Câu chuyện**\n\n{story or '—'}")
 
 if submitted:
+    # 1) Kiểm tra đã khởi tạo dữ liệu chưa
     if not st.session_state.initialized:
         st.warning("Hệ thống chưa sẵn sàng. Vui lòng kiểm tra dữ liệu songs.json.")
-    else:
-        q = normalize_query(st.session_state[query_key])
-        if not q:
-            st.warning("Vui lòng nhập truy vấn trước khi tìm kiếm.")
-        else:
-            try:
-                if mode_key == "description":
-                    results = search_by_description(q, top_k=top_k)
-                elif mode_key == "story":
-                    results = search_by_story(q, top_k=top_k)
-                else:
-                    results = search_by_purpose(q, top_k=top_k)
-            except Exception as e:
-                st.error(f"Có lỗi khi tìm kiếm: {e}")
-                st.stop()
+        st.stop()
 
-            if not results:
-                st.info("Không có kết quả phù hợp.")
+    # 2) Lấy và kiểm tra truy vấn
+    q_raw = normalize_query(st.session_state[query_key])
+    if not is_valid_query(q_raw):
+        st.info("Vui lòng nhập truy vấn hợp lệ.")
+        st.stop()
+
+    # 2.1) Sanitize & Heuristic nghiêm ngặt
+    q_preview = sanitize_for_search(q_raw)
+    if not is_semantic_query(q_preview):
+        st.info("Không có kết quả phù hợp.")
+        st.stop()
+
+    # 2.2) Lưu truy vấn gần nhất
+    st.session_state.last_query = q_raw
+
+    # 3) Gọi search (kèm spinner để UX mượt hơn)
+    q = q_preview
+    try:
+        with st.spinner("Đang tìm bài hát..."):
+            if mode_key == "description":
+                results = search_by_description(q, top_k=top_k)
+            elif mode_key == "story":
+                results = search_by_story(q, top_k=top_k)
             else:
-                df = pd.DataFrame(results)
-                st.markdown("### Kết quả")
-                render_result_cards(df, focus_field=mode_key)
+                results = search_by_purpose(q, top_k=top_k)
+    except Exception as e:
+        st.error(f"Có lỗi khi tìm kiếm: {e}")
+        st.stop()
+
+    # 4) Hiển thị kết quả
+    if not results:
+        st.info("Không có kết quả phù hợp.")
+    else:
+        st.markdown(f"### Kết quả ({len(results)})")
+        df = pd.DataFrame(results)
+        render_result_cards(df, focus_field=mode_key)

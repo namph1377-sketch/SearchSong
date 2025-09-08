@@ -95,7 +95,7 @@ def preprocess_query_clean(query: str, dataset: List[Dict[str, Any]]) -> dict:
         if tok.isdigit():
             result["top_k"] = int(tok)
             break
-    clean_q = re.sub(r"\b(top|bài|\d+)\b", "", q_norm).strip()
+    clean_q = re.sub(r"\b(top|bài hát|\d+)\b", "", q_norm).strip()
 
     # Chuẩn hóa dataset để match
     title_set = {_normalize_for_match(d["title"]): d["title"] for d in dataset}
@@ -171,7 +171,7 @@ def build_faiss_index(doc_embeddings: np.ndarray) -> faiss.Index:
     dim: int = doc_embeddings.shape[1]
     index = faiss.IndexFlatIP(dim)
     index.add(doc_embeddings)
-    return index
+    return index #tạo faiss index từ embedding
 
 
 def build_index_for_field(
@@ -187,7 +187,7 @@ def build_index_for_field(
     texts = [f"{field}: {getattr(d, field)}" for d in docs]
     doc_embeddings = build_embeddings(model, texts, normalize=normalize)
     index = build_faiss_index(doc_embeddings)
-    return index, docs
+    return index, docs # xây dựng faiss index cho các feild
 
 def _ensure_initialized(data: str, model_name=DEFAULT_MODEL_NAME, rebuild_index=False):
     global _GLOBAL
